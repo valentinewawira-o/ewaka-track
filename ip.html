@@ -1229,8 +1229,8 @@ const DB_CONFIG = {
   // user:     '',
   // password: '',
   ssl:      true,
-  // api: 'http://localhost:3001/api'
-  api:      window.location.origin + '/api'
+  api: 'http://localhost:3001/api'
+  // api:      window.location.origin + '/api'
 //   api:      (window.location.protocol === 'file:' ? 'http://localhost:3001/api' : `${window.location.origin}/api`)
 };
 
@@ -2559,6 +2559,21 @@ function renInOfficeSummary(type='summary'){
 
   // Works for bikes (office_location) AND batteries/chargers (client = office when At-Dealership)
   const getOffice = x => x.office_location || x.client || '';
+  const mlolongoStock = {
+    bikes: data.bikes.filter(b=>['Assembled','Unassembled'].includes(b.status)&&!b.dispatch_status),
+    batteries: data.batteries.filter(b=>b.status==='New'&&!b.dispatch_status),
+    chargers: data.chargers.filter(c=>c.status==='New'&&!c.dispatch_status)
+  };
+  const newStockItems = {
+    bikes: data.bikes.filter(b=>['Assembled','Unassembled'].includes(b.status)),
+    batteries: data.batteries.filter(b=>b.status==='New'),
+    chargers: data.chargers.filter(c=>c.status==='New')
+  };
+  const newStockCounts = {
+    bikes: newStockItems.bikes.length,
+    batteries: newStockItems.batteries.length,
+    chargers: newStockItems.chargers.length
+  };
 
   // Map tab name → data key + model field
   // const DATA_KEY   = { bikes:'bikes', bats:'batteries', chgs:'chargers' };
@@ -2569,21 +2584,23 @@ function renInOfficeSummary(type='summary'){
     const allOffices = [...new Set([
       ...data.bikes.filter(b=>b.dispatch_status==='At-Dealership').map(getOffice),
       ...data.batteries.filter(b=>b.dispatch_status==='At-Dealership').map(getOffice),
-      ...data.chargers.filter(c=>c.dispatch_status==='At-Dealership').map(getOffice)
+      ...data.chargers.filter(c=>c.dispatch_status==='At-Dealership').map(getOffice),
+      'Mlolongo'
     ].filter(Boolean))].sort();
 
-    if (!allOffices.length) { w.innerHTML = es('🏢','No At-At-Dealershiphipdispatches recorded yet.'); return; }
-
     const rows = allOffices.map(o => {
-      const bk = data.bikes.filter(b=>b.dispatch_status==='At-Dealership'&&getOffice(b)===o).length;
-      const ba = data.batteries.filter(b=>b.dispatch_status==='At-Dealership'&&getOffice(b)===o).length;
-      const ch = data.chargers.filter(c=>c.dispatch_status==='At-Dealership'&&getOffice(c)===o).length;
+      const bk = o==='Mlolongo' ? newStockCounts.bikes
+        : data.bikes.filter(b=>b.dispatch_status==='At-Dealership'&&getOffice(b)===o).length;
+      const ba = o==='Mlolongo' ? newStockCounts.batteries
+        : data.batteries.filter(b=>b.dispatch_status==='At-Dealership'&&getOffice(b)===o).length;
+      const ch = o==='Mlolongo' ? newStockCounts.chargers
+        : data.chargers.filter(c=>c.dispatch_status==='At-Dealership'&&getOffice(c)===o).length;
       return `<tr><td><strong>${o}</strong></td><td>${bk}</td><td>${ba}</td><td>${ch}</td><td>${bk+ba+ch}</td></tr>`;
     });
 
-    const tBk = data.bikes.filter(b=>b.dispatch_status==='At-Dealership').length;
-    const tBa = data.batteries.filter(b=>b.dispatch_status==='At-Dealership').length;
-    const tCh = data.chargers.filter(c=>c.dispatch_status==='At-Dealership').length;
+    const tBk = data.bikes.filter(b=>b.dispatch_status==='At-Dealership').length + mlolongoStock.bikes.length;
+    const tBa = data.batteries.filter(b=>b.dispatch_status==='At-Dealership').length + mlolongoStock.batteries.length;
+    const tCh = data.chargers.filter(c=>c.dispatch_status==='At-Dealership').length + mlolongoStock.chargers.length;
 
     w.innerHTML = `<div class="tw"><table class="office-sum">
       <thead><tr><th>Dealers</th><th>🏍️ Bikes</th><th>🔋 Batteries</th><th>⚡ Chargers</th><th>Total</th></tr></thead>
@@ -2607,7 +2624,10 @@ function renInOfficeSummary(type='summary'){
   };
   const key = map[type];
   const modelField = modelMap[type];     // 'bats'  → 'battery_type'
-  const items    = (data[key]||[]).filter(x => x.dispatch_status==='At-Dealership');
+  const items = [
+    ...(data[key]||[]).filter(x=>x.dispatch_status==='At-Dealership'&&getOffice(x)!=='Mlolongo'),
+    ...(newStockItems[key]||[]).map(x=>({...x,office_location:'Mlolongo'}))
+  ];
 
   if (!items.length) { w.innerHTML = es('🏢',`No At-At-Dealershiphip${key} yet.`); return; }
 
